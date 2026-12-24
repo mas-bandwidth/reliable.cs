@@ -22,7 +22,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, macos-latest]
+        os: [ubuntu-latest, macos-latest, windows-latest]
         # Debug compiles and runs the Debug.Assert invariants in src/Reliable.cs
         configuration: [Release, Debug]
     steps:
@@ -42,7 +42,7 @@ jobs:
         run: dotnet run -c ${{ matrix.configuration }} --project tests/Tests.csproj -f net8.0 --no-build
       # no test framework, so the runner's exit code is the whole verdict; the
       # compat harness is exercised for real in the c-interop job — this keeps
-      # it compiling on both OSes
+      # it compiling on every OS
       - name: Build the compat harness
         run: dotnet build compat/Compat.csproj -c ${{ matrix.configuration }}
 
