@@ -17,5 +17,5 @@ integer overflow. This is a configuration boundary, not a wire-input claim.
 ## Ongoing gates
 
 The CI workflow runs the C wire and behavior compatibility gate against the
-v1.4.5 C reference, plus the C# test matrix. Consult the run for the commit
+v1.4.7 C reference, plus the C# test matrix. Consult the run for the commit
 being evaluated; an older green run does not establish the current head.

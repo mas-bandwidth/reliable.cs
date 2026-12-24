@@ -209,26 +209,6 @@ internal static partial class Tests
     }
 
     // ------------------------------------------------------------
-    // a first fragment advances the received-packet window when its reassembly
-    // entry is created, as the C library does (reliable_endpoint_receive_packet
-    // calls reliable_sequence_buffer_advance on received_packets there): a
-    // packet older than the window behind that fragment is stale
-
-    private static void TestFragmentAdvancesReceivedWindow()
-    {
-        Endpoint sink = MakeSink(out Func<int> processed);
-        sink.ReceivePacket(BuildFragment(512, 1, 2, 0, 0, 0));
-        Check(sink.FragmentReassemblyExists(512), "first fragment at 512 held for reassembly");
-        Check(sink.GetCounter(EndpointCounter.NumFragmentsInvalid) == 0, "first fragment at 512 accepted");
-
-        byte[] genuine = new byte[Wire.MaxPacketHeaderBytes + 1];
-        int genuineBytes = Wire.WritePacketHeader(genuine, 0, 0xFFFF, 0);
-        sink.ReceivePacket(genuine.AsSpan(0, genuineBytes + 1));
-        Check(sink.GetCounter(EndpointCounter.NumPacketsStale) == 1, "sequence 0 is stale behind the window advanced to 512");
-        Check(processed() == 0, "a stale packet is not processed");
-    }
-
-    // ------------------------------------------------------------
     // an in-order fragmented packet (500 + 250 = 1.5 x fragment_size) at
     // sequence 0 reassembles from two fragments and is delivered at full size
 
@@ -408,28 +388,6 @@ internal static partial class Tests
             sink.ReceivePacket(genuine.AsSpan(0, genuineBytes));
             Check(processed() == 1, "case B: genuine sequence 0 delivered");
             Check(sink.GetCounter(EndpointCounter.NumPacketsStale) == 0, "case B: refused fragment must not stale genuine packets");
-        }
-
-        // case C: an in-order fragmented packet (500 + 250 = 1.5 x fragment_size)
-        // at sequence 0 reassembles from two fragments and delivers at full size
-        {
-            int deliveredLength = -1;
-            ushort deliveredSequence = 0xFFFF;
-            Endpoint sink = new Endpoint(new EndpointConfig
-            {
-                Name = "sink",
-                MaxPacketSize = 8000,
-                FragmentAbove = 500,
-                FragmentSize = 500,
-                MaxFragments = 16,
-                TransmitPacket = (id, sequence, packetData) => { },
-                ProcessPacket = (id, sequence, packetData) => { deliveredSequence = sequence; deliveredLength = packetData.Length; return true; },
-            }, 100.0);
-            sink.ReceivePacket(BuildFragment(0, 0, 2, 500, 0xFFFF, 0));
-            sink.ReceivePacket(BuildFragment(0, 1, 2, 250, 0xFFFF, 0));
-            Check(deliveredSequence == 0, "case C: reassembled packet delivered at sequence 0");
-            Check(deliveredLength == 750, $"case C: reassembled packet delivered at full size, got {deliveredLength}");
-            Check(!sink.FragmentReassemblyExists(0), "case C: reassembly slot cleaned up");
         }
     }
 

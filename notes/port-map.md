@@ -1,6 +1,6 @@
 # Port map: reliable (C) → reliable.cs
 
-Survey of the C library (`mas-bandwidth/reliable` @ v1.4.5) and the C# shape of
+Survey of the C library (`mas-bandwidth/reliable` @ v1.4.7) and the C# shape of
 its corresponding pieces. The wire and the protocol semantics are the C
 library's, byte-exact where the wire is concerned; the API is what a careful
 C# expert would write.
@@ -55,7 +55,7 @@ C# expert would write.
 5. **Fragment rejection rules** (read_fragment_header): too short (<5); prefix != 1; num_fragments > max_fragments; fragment_id >= num_fragments; fragment 0: unreadable embedded header, embedded sequence != fragment sequence, non-canonical embedded header; fragment_bytes > fragment_size; non-last fragment with fragment_bytes != fragment_size.
 6. **Receive ordering, regular packet**: size gate (`> max_packet_size + 9 + 5` → too-large counter) → packets_received++ → header parse (fail → invalid counter) → payload size gate (`> max_packet_size` → too-large counter) → stale test (`less(seq, buffer.sequence - buffer_size)` → stale counter) → duplicate test (exists → duplicate counter) → process callback → only if accepted: insert into received, advance fragment_reassembly with cleanup (kills any zombie reassembly at that sequence), then walk 32 ack bits.
 7. **Ack walk**: for each set bit i, ack_sequence = ack − i; find in sent_packets; if found and not yet acked: only if ack array has room → record ack, acked=1, counter++, rtt sample + smoothing. **If the ack buffer is full the packet stays un-acked** so a later packet can report it (recovery-after-clear semantics).
-8. **Fragment receive ordering**: header parse (fail → fragments_invalid) → already-received sequence? silent drop → find reassembly; if absent: insert (stale → fragments_invalid), **advance received_packets window to the fragment's sequence**, allocate `9 + num_fragments*fragment_size`, init; then fragment-count mismatch → fragments_invalid; duplicate fragment → silent drop; store (fragment 0 re-encodes header canonically at buffer offset `9 − header_bytes`); on last fragment received: recursive `ReceivePacket` on `[9−header_bytes, 9+packet_bytes)`, then remove+cleanup. fragments_received++ happens at the very end, after possible delivery.
+8. **Fragment receive ordering**: header parse (fail → fragments_invalid) → already-received sequence? silent drop → behind the received window → fragments_invalid → find reassembly; if absent: insert (stale → fragments_invalid), allocate `9 + num_fragments*fragment_size`, init; then fragment-count mismatch → fragments_invalid; duplicate fragment → silent drop; store (fragment 0 re-encodes header canonically at buffer offset `9 − header_bytes`); on last fragment received: recursive `ReceivePacket` on `[9−header_bytes, 9+packet_bytes)`, then remove+cleanup. fragments_received++ happens at the very end, after possible delivery.
 9. **Send path**: too-large check **before** sequence++ (a too-large send consumes no sequence number). Ack bits generated from received_packets. Sent-packet entry: time, `packet_header_size + packet_bytes` (the config's assumed UDP/IP overhead), acked=0. Non-fragmented: header + memcpy into the persistent transmit buffer, one transmit call. Fragmented: `num_fragments = ceil(bytes / fragment_size)`, per fragment: 5-byte header, fragment 0 += packet header, then payload slice; fragments_sent++ per fragment; one transmit call per fragment. packets_sent++ once at the end.
 10. **Sequence buffer insert**: reject if `less(seq, buffer.sequence − num_entries)` (stale); if `greater(seq+1, buffer.sequence)` remove entries `[buffer.sequence, seq]` (with +65536 unwrap; if range ≥ num_entries, clear all) and set `buffer.sequence = seq+1`. Entry index = `seq % num_entries` — note C indexes with the **int** sequence (which can exceed 65535 inside remove_entries after the +65536 unwrap); the modulo results coincide only because the unwrap loop clears by raw index. Replicate the C loop exactly.
 11. **generate_ack_bits**: ack = buffer.sequence − 1 (wrapping); bit i set iff `exists(ack − i)` for i in 0..31.
@@ -130,7 +130,7 @@ tests mirror C's tracking allocator with an internal outstanding-rental counter.
 - PACKETS_RECEIVED increments before validity/stale/dup checks (a flood of duplicates moves it).
 - A regular packet whose process callback returns false is **not** inserted into received_packets — a retransmit is redelivered. Duplicates are only duplicates once accepted.
 - Fragments for a sequence already in received_packets are dropped **silently** (no invalid counter, no received counter).
-- A fragment whose reassembly slot insert fails (stale) is fragments_invalid — but its arrival already advanced nothing (advance of received_packets happens only after a successful reassembly insert).
+- A fragment never moves the received window. It moves when the reassembled packet is accepted.
 - The reassembly buffer eviction (insert_with_cleanup over an occupied slot) returns the evicted packet's pooled buffer — loss amplification by design; don't "fix".
 - num_fragments in store is trusted from the **first** fragment that created the reassembly; later fragments must match exactly.
 - fragment_received[256] cannot be overrun because fragment_id is a wire uint8 (≤255) — but num_fragments comes from config-checked wire (≤ max_fragments ≤ 256 via ctor validation).
@@ -144,7 +144,7 @@ tests mirror C's tracking allocator with an internal outstanding-rental counter.
 ## Interop / differential harness plan (the spine)
 
 - `compat/c/compat.c` — small C driver against the real reliable.c (clone pinned
-  v1.4.5 in CI, `../reliable` locally): modes `vectors` (header + fragment wire
+  v1.4.7 in CI, `../reliable` locally): modes `vectors` (header + fragment wire
   sweeps as hex lines — superset of the C repo's tools/conformance/gen_vectors.c),
   `scenario <seed> <iters> <profile>` (endpoint pair over a deterministic
   scripted link — shared xorshift64* PRNG, loss/reorder/duplication/corruption

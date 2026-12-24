@@ -68,7 +68,7 @@ jobs:
           # tests/Tests.cs were generated at v1.4.0; the vectors gate shows
           # this tag emits the same bytes.
           repository: mas-bandwidth/reliable
-          ref: v1.4.5
+          ref: v1.4.7
           path: c-reliable
       - uses: actions/setup-dotnet@v6
         with:

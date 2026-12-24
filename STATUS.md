@@ -12,7 +12,7 @@ has no third-party package dependencies.
   the CI test matrix.
 - `scripts/interop.sh` compares the C# port with the C reference using wire
   vectors and deterministic clean, lossy, hostile, wrap, and soak scenarios.
-  The CI workflow checks out the C reference at v1.4.5 for this gate and
+  The CI workflow checks out the C reference at v1.4.7 for this gate and
   checks `STANDARD.md` against the upstream specification.
 - `TestSequenceBufferRollover` sends 32769 packets and stops before the
   65535→0 sequence wrap. `TestSequenceWrap` sends 65540 packets and crosses

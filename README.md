@@ -4,7 +4,7 @@
 
 If this library helps you, please support it: **[Become a supporter](https://www.patreon.com/MasBandwidth/membership)**
 
-**Status: released** — v1.0.0, the first release. Wire and behavior compatibility with the C reference is proven in CI on every push (the "C wire + behavior compatibility" gate).
+**Status: released** — v1.1.0. Wire and behavior compatibility with the C reference is proven in CI on every push (the "C wire + behavior compatibility" gate).
 
 C# port of the [reliable](https://github.com/mas-bandwidth/reliable) C library:
 packet acknowledgement, fragmentation/reassembly, and rtt/jitter/packet loss/
@@ -77,7 +77,7 @@ difference fails. Two requirements the script enforces and CI pins:
   (`macos-latest`, where clang's default `-ffp-contract=on` would fuse
   `a + b*c`), and `FloatMultiplyAddRoundsTwice` in `tests/Tests.cs` pins the C#
   side's strict rounding the way `-ffp-contract=off` pins the C side's.
-- CI pins the C clone to a release tag (`v1.4.5`); bump deliberately, in its
+- CI pins the C clone to a release tag (`v1.4.7`); bump deliberately, in its
   own commit.
 
 ## Using it
@@ -139,21 +139,14 @@ C# programmer would expect. The differences, all recorded in
   other bounds hold too (fragment_above may not exceed max_packet_size;
   max_fragments * fragment_size, fragment_size and max_packet_size are each
   checked against INT_MAX).
-- Four bounds go beyond the pinned C release (`v1.4.5`). The
-  unit tests pin them; the interop gate feeds only inputs on which both
-  implementations agree:
-  - `PacketHeaderSize + MaxPacketSize`, plus the 14 header bytes a received
-    datagram may carry, must fit in an int (C checks the sum without the 14).
-  - The three sequence buffers (`SentPacketsBufferSize`,
-    `ReceivedPacketsBufferSize`, `FragmentReassemblyBufferSize`) must each be
-    no larger than 16384, and are rounded up to a power of two, as C main
-    does (the pinned C release requires only a positive size).
-  - Unfinished reassemblies can be bounded by `FragmentReassemblyByteBudget`
-    (`0`, the default, is unbounded, as in C). With a budget set, a first
-    fragment whose buffer would push the bytes held by in-progress
-    reassemblies past the budget is refused and counted `NumFragmentsInvalid`.
-  - An empty receive is counted invalid and dropped (C asserts
-    `packet_bytes > 0` on receive).
+- One bound goes beyond the pinned C release (`v1.4.7`), and is off by default:
+  unfinished reassemblies can be bounded by `FragmentReassemblyByteBudget` (`0`, the
+  default, is unbounded, as in C). With a budget set, a first fragment whose buffer
+  would push the bytes held by in-progress reassemblies past the budget is refused and
+  counted `NumFragmentsInvalid`.
+- The three sequence buffers (`SentPacketsBufferSize`, `ReceivedPacketsBufferSize`,
+  `FragmentReassemblyBufferSize`) must each be no larger than 16384 and are rounded up to
+  a power of two, and an empty receive is counted invalid and dropped, all as in C.
 - An empty send throws (the C library asserts `packet_bytes > 0` on send).
   An empty receive is hostile input and never throws (above). Oversized
   payloads are dropped and counted, exactly like C.

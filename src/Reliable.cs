@@ -1,7 +1,7 @@
 /*
     Reliable.cs
 
-    C# port of the reliable C library (mas-bandwidth/reliable, v1.4.5): packet
+    C# port of the reliable C library (mas-bandwidth/reliable, v1.4.7): packet
     acknowledgement, fragmentation/reassembly, and rtt/jitter/packet loss/bandwidth
     estimation over an unreliable datagram transport. It does not retransmit: it
     tells you which packets arrived; what you do about the ones that did not is
@@ -1264,6 +1264,13 @@ public sealed class Endpoint
                 return;
             }
 
+            if (!_receivedPackets.TestInsert(sequence))
+            {
+                if (ReliableLog.DebugEnabled) ReliableLog.Write($"[{_name}] ignoring invalid fragment. fragment {fragmentId} of packet {sequence} is stale\n");
+                _counters[(int)EndpointCounter.NumFragmentsInvalid]++;
+                return;
+            }
+
             int reassemblyIndex = _fragmentReassembly.Find(sequence);
 
             if (reassemblyIndex < 0)
@@ -1277,7 +1284,7 @@ public sealed class Endpoint
                     return;
                 }
 
-                _receivedPackets.Advance(sequence);
+                // the received window moves when the reassembled packet is accepted, not here
 
                 int packetBufferSize = Wire.MaxPacketHeaderBytes + numFragments * _fragmentSize + 8;
 
